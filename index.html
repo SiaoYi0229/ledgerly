@@ -712,6 +712,6 @@ function langInit(){try{document.documentElement.lang=S.lang==='en'?'en':'zh-Han
  if(S.lang==='en'){trTree($('app'));MO=new MutationObserver(ms=>{ms.forEach(m=>{if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(a=>trTree(a))})});MO.observe($('app'),{childList:true,subtree:true,characterData:true})}else restoreZh()}catch(e){}}
 function setLang(l){S.lang=l;save();langInit();render()}
 if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncMonth()});
-async function dlf(name,data){
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 load();rulesOpen=S.rules.open;_mk=ymd(new Date()).slice(0,7);setTab('home');if(S.pin||S.bio)lockUI();applyIcon();langInit();
 </script></body></html>
