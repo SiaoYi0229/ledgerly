@@ -196,10 +196,13 @@ main{isolation:isolate}nav{z-index:4}
 <div class="toast" id="toast"></div>
 </div>
 <script>
-/* 數字一律顯示原始值(不四捨五入、不縮寫);只去除浮點二進位雜訊(15 位有效數字) */
+/* 顯示位數與原本相同,但一律「無條件捨去」不四捨五入;資料本身存原始值(只去除浮點二進位雜訊) */
 const _tp=Number.prototype.toPrecision,_tf=Number.prototype.toFixed;
 const raw=v=>{if(v==null||v==='')return'';v=+v;if(!isFinite(v))return String(v);let x=String(+_tp.call(v,15));if(/e/i.test(x))x=_tf.call(v,20).replace(/0+$/,'').replace(/\.$/,'');return x==='-0'?'0':x};
-Number.prototype.toFixed=function(){return raw(this)};Number.prototype.toPrecision=function(){return raw(this)};Number.prototype.toLocaleString=function(){return raw(this)};
+const trn=(v,n)=>{v=+v;if(!isFinite(v))return String(v);let[i,f='']=raw(Math.abs(v)).split('.');f=(f+'0'.repeat(n)).slice(0,n);return(v<0?'-':'')+i+(n>0?'.'+f:'')};
+Number.prototype.toFixed=function(n){return trn(this,n|0)};
+Number.prototype.toPrecision=function(n){const v=+this;if(!v||!isFinite(v))return String(v);const e=Math.floor(Math.log10(Math.abs(v)));return trn(v,Math.max(0,n-1-e))};
+const commas=x=>String(x).replace(/\B(?=(\d{3})+(?!\d))/g,',');
 
 const $=id=>document.getElementById(id);
 const K='takaMozeTrades_v1',KS='takaMozeSettings_v1';
@@ -267,7 +270,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.t
 function render(){const h={home,rec,ana,set}[tab]();$('main').innerHTML=h}
 const head=(t,s,x='')=>`<div class="top"><div><h1>${t}</h1><small>${s}</small></div>${x}</div>`;
 
-const fmtH=v=>{if(S.cur!=='TWD')return fmt(v);const r=v*S.fx;return(r<0?'-':'')+'NT$'+raw(Math.abs(r))};
+const fmtH=v=>{if(S.cur!=='TWD')return fmt(v);const r=Math.trunc(v*S.fx);return(r<0?'-':'')+'NT$'+commas(Math.abs(r))};
 const curSeg=()=>`<div class="mseg"><button class="${S.cur!=='TWD'?'on':''}" onclick="setCur('USDT')">USDT</button><button class="${S.cur==='TWD'?'on':''}" onclick="setCur('TWD')">TWD</button></div>`;
 function setCur(c){S.cur=c;save();render()}
 function home(){
@@ -278,13 +281,13 @@ function home(){
  const dm={};C().forEach(t=>dm[day(t)]=(dm[day(t)]||0)+pnl(t));
  const ds=Object.entries(dm).sort().slice(-14).reverse(),mx=Math.max(1,...ds.map(x=>Math.abs(x[1])));
  return head('Ledgerly','今天也記得記錄交易',curSeg())+rulesCard()+`<div class="hero" style="margin-top:12px"><div class="l">淨損益(已扣手續費)${S.cur==='TWD'?' · 匯率 1 USDT = NT$'+S.fx:''}</div><div class="big">${fmtH(z.net)}</div><div class="row"><div>勝率<b>${(z.wr*100).toFixed(0)}%</b></div><div>Profit Factor<b>${pf(z)}</b></div><div>最大回撤<b>${fmtH(-maxDD())}</b></div></div></div>
- <div class="stats"><div class="card"><small>已完成交易</small><b>${z.n} 筆</b></div><div class="card"><small>未平倉</small><b>${open} 筆</b></div><div class="card"><small>本金</small><b>${S.cur==='TWD'?'NT$'+raw(S.cap*S.fx):S.cap+' U'}</b></div><div class="card"><small>報酬率</small><b class="${sg(z.net)}">${S.cap?(z.net/S.cap*100).toFixed(1)+'%':'—'}</b></div></div>
+ <div class="stats"><div class="card"><small>已完成交易</small><b>${z.n} 筆</b></div><div class="card"><small>未平倉</small><b>${open} 筆</b></div><div class="card"><small>本金</small><b>${S.cur==='TWD'?'NT$'+commas(Math.trunc(S.cap*S.fx)):S.cap+' U'}</b></div><div class="card"><small>報酬率</small><b class="${sg(z.net)}">${S.cap?(z.net/S.cap*100).toFixed(1)+'%':'—'}</b></div></div>
  <div class="card sec"><h3>資金曲線</h3><small>依出場時間累積淨損益</small>${svg}</div>
  <div class="card sec"><h3>每日損益</h3><small>最近 14 個有交易的日子</small>${ds.map(([d,v])=>`<div class="bar"><span>${d.slice(5)}</span><i style="width:${Math.abs(v)/mx*52}%;background:var(--${v>=0?'win':'loss'})"></i><span class="${sg(v)}">${fmtH(v)}</span></div>`).join('')||'<small>尚無資料</small>'}</div>
  <div class="card sec"><h3>交易品質</h3><small>勝負分布</small><div class="kv"><span>獲利 / 虧損</span><span>${z.w} / ${z.l}</span></div><div class="kv"><span>平均獲利</span><span class="pos">${fmtH(z.aw)}</span></div><div class="kv"><span>平均虧損</span><span class="neg">${fmtH(z.al)}</span></div><div class="kv"><span>最大單筆獲利</span><span class="pos">${fmtH(z.best)}</span></div><div class="kv"><span>最大單筆虧損</span><span class="neg">${fmtH(z.worst)}</span></div><div class="kv"><span>平均 R 倍數</span><span>${rs.length?(sum(rs)/rs.length).toFixed(2)+'R':'—'}</span></div></div>
  `}
 
-const rowH=t=>{const p=pnl(t),r=rm(t);return `<div class="swp"><button class="swdel" onclick="delTrade('${t.id}')">刪除</button><div class="it" data-id="${t.id}">${ico(t.symbol)}<div class="m"><b>${esc(t.symbol)}</b><span class="tag ${t.side==='Long'?'long':'short'}">${t.side==='Long'?'做多':'做空'}</span>${p==null?(isP(t)?'<span class="tag opn">部分平倉 '+raw(cpct(t))+'%</span>':'<span class="tag opn">未平倉</span>'):''}<small>${t.entryDate.slice(11,16)} · ${esc(t.tf)} · ${esc(lab(t))}${(t.moods||[]).length?' · '+esc(t.moods.join('、')):''}${t.tv?' · 📷':''}</small></div><div class="r ${sg(p==null&&isP(t)?rp(t):p)}">${p==null?(isP(t)?fmt(rp(t)):'—'):fmt(p)}<small>${p==null?(isP(t)?'已實現':''):r==null?'':(r>0?'+':'')+r.toFixed(2)+'R'}</small></div></div></div>`};
+const rowH=t=>{const p=pnl(t),r=rm(t);return `<div class="swp"><button class="swdel" onclick="delTrade('${t.id}')">刪除</button><div class="it" data-id="${t.id}">${ico(t.symbol)}<div class="m"><b>${esc(t.symbol)}</b><span class="tag ${t.side==='Long'?'long':'short'}">${t.side==='Long'?'做多':'做空'}</span>${p==null?(isP(t)?'<span class="tag opn">部分平倉 '+Math.trunc(cpct(t))+'%</span>':'<span class="tag opn">未平倉</span>'):''}<small>${t.entryDate.slice(11,16)} · ${esc(t.tf)} · ${esc(lab(t))}${(t.moods||[]).length?' · '+esc(t.moods.join('、')):''}${t.tv?' · 📷':''}</small></div><div class="r ${sg(p==null&&isP(t)?rp(t):p)}">${p==null?(isP(t)?fmt(rp(t)):'—'):fmt(p)}<small>${p==null?(isP(t)?'已實現':''):r==null?'':(r>0?'+':'')+r.toFixed(2)+'R'}</small></div></div></div>`};
 function rec(){
  const sel=(k,o)=>`<select onchange="flt.${k}=this.value;render()" style="width:auto;padding:7px 10px;font-size:13px">${o.map(([v,l])=>`<option value="${v}" ${flt[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
  let h=head('交易紀錄',T.length+' 筆',view==='list'?rsel('l'):'')+`<div class="chips"><button class="${view==='list'?'on':''}" onclick="setView('list')">列表</button><button class="${view==='cal'?'on':''}" onclick="setView('cal')">日曆</button></div>`;
@@ -295,7 +298,7 @@ function rec(){
   h+=`<div class="day"><span>${dlabel(d)}</span><span class="${sg(gp)}">${g.length} 筆 · ${fmt(gp)}</span></div><div class="card">`+g.map(rowH).join('')+'</div>'});
  return h+(l.length?'':`<p style="text-align:center;color:var(--sub);margin-top:40px;line-height:1.8">${T.length?'沒有符合的交易':'還沒有交易紀錄<br>點下方「＋」新增第一筆'}</p>`)}
 
-const tr1=x=>{let t=raw(x);const i=t.indexOf('.');return i<0?t:t.slice(0,i+2)};const f1=v=>{if(v==null||v==='')return'';v=+v;const a=Math.abs(v);let r=a>=1000?tr1(v/1000)+'k':tr1(v);return r.replace(/^-0(\.0)?(?=k|$)/,'0')};
+const f1=v=>{const a=Math.abs(v);return(v<0?'-':'')+(a>=1000?(a/1000).toFixed(1)+'k':a>=100?a.toFixed(0):a.toFixed(1))};
 const cum=l=>{let c=0;return l.sort((a,b)=>a.exitDate<b.exitDate?-1:1).map(t=>(c+=pnl(t)))};
 function spark(v,h=72){if(v.length<2)return'<small class="hint">資料不足,至少需要 2 筆平倉</small>';const mn=Math.min(0,...v),mx=Math.max(0,...v),sp=mx-mn||1,Y=x=>h-6-(x-mn)/sp*(h-12),P=v.map((x,i)=>[i/(v.length-1)*300,Y(x)]),col=v[v.length-1]>=0?'#16a672':'#e5575b',d=P.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');return`<svg viewBox="0 0 300 ${h}" style="width:100%"><line x1="0" x2="300" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-dasharray="3"/><path d="${d} L300 ${h} L0 ${h}Z" fill="${col}" opacity=".12"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/></svg>`}
 let selDay=null;
@@ -371,7 +374,7 @@ function aSym(c){
  const bw=pk(wdG,1),bb=pk(bkG,1),wb=pk(bkG,0),tile=(t,n,x,g)=>`<div class="card"><small>${t}</small><b>${n}</b><span class="${am==='pnl'?sg(g.ap):''}" style="font-weight:600">${vf(g)}</span><small>N=${g.n} ${smt(g.n)}</small></div>`,e0=gs([]);
  const z=gs(c);let best=null;for(let st=0;st<=21;st++){const g=gs(c.filter(t=>hr(t)>=st&&hr(t)<st+3));if(g.n>=2&&(!best||g.ap>best.g.ap))best={st,g}}
  const heat=(()=>{const cells=[];let mx=1e-9;for(let d=0;d<7;d++)for(let b=0;b<5;b++){const g=gs(c.filter(t=>wdy(t)===d&&bki(t)===b));cells.push(g);if(g.n&&mv(g)!=null)mx=Math.max(mx,Math.abs(am==='pnl'?g.ap:g.wr))}
-  return`<div class="hm"><div class="hh"></div>${BK.map(b=>`<div class="hh">${b[0].slice(0,2)}</div>`).join('')}${[0,1,2,3,4,5,6].map(d=>`<div class="hh" style="justify-content:center">${'日一二三四五六'[d]}</div>`+cells.slice(d*5,d*5+5).map(g=>{const v=g.n?mv(g):null,a=v==null?0:.15+.45*Math.abs(v)/mx,bg=v==null?'':am==='pnl'?`rgba(${v>=0?'22,166,114':'229,87,91'},${a})`:`rgba(47,183,163,${a})`;return`<div style="${bg?'background:'+bg:''}">${v==null?'—':am==='pnl'?f1(v):pc(v)}<small style="color:var(--sub)">N=${g.n}</small></div>`}).join('')).join('')}</div>`})();
+  return`<div class="hm"><div class="hh"></div>${BK.map(b=>`<div class="hh">${b[0].slice(0,2)}</div>`).join('')}${[0,1,2,3,4,5,6].map(d=>`<div class="hh" style="justify-content:center">${'日一二三四五六'[d]}</div>`+cells.slice(d*5,d*5+5).map(g=>{const v=g.n?mv(g):null,a=v==null?0:.15+.45*Math.abs(v)/mx,bg=v==null?'':am==='pnl'?`rgba(${v>=0?'22,166,114':'229,87,91'},${a})`:`rgba(47,183,163,${a})`;return`<div style="${bg?'background:'+bg:''}">${v==null?'—':am==='pnl'?(Math.abs(v)>=100?v.toFixed(0):v.toFixed(1)):pc(v)}<small style="color:var(--sub)">N=${g.n}</small></div>`}).join('')).join('')}</div>`})();
  const lr=gs(c.filter(t=>t.side==='Long')),sr=gs(c.filter(t=>t.side==='Short')),ls=(n,g)=>kv(`${n} <small>N=${g.n}</small>`,`${pc(g.wr)} (${g.w}W ${g.lo}L) · <span class="${sg(g.ar)}">${fR(g.ar)}/筆</span>`);
  return`<div class="card sec"><h3>分析洞察總覽</h3><small>${am==='pnl'?'平均 PnL':'勝率'}</small>${tgl()}<div class="stats" style="margin-top:6px">${bw?tile('最佳星期','週'+'日一二三四五六'[bw.d],'',bw.g):tile('最佳星期','—','',e0)}${bb?tile('最佳時段',bb.b[0],'',bb.g):tile('最佳時段','—','',e0)}${wb?tile('最弱表現',wb.b[0],'',wb.g):tile('最弱表現','—','',e0)}<div class="card"><small>樣本數</small><b>${c.length}</b><small>PnL samples</small></div></div></div>
  <div class="card sec"><h3>時區勝率分布圖</h3><small>Trade Outcome Distribution by Time of Day · 台北時間</small><div class="stats" style="margin-top:6px"><div class="card"><small>獲利交易</small><b class="pos">${z.w} <small>${pc(c.length?z.w/c.length:null)}</small></b></div><div class="card"><small>虧損交易</small><b class="neg">${z.lo} <small>${pc(c.length?z.lo/c.length:null)}</small></b></div></div>${best?`<div class="note2" style="margin-top:8px">最佳時段 ${String(best.st).padStart(2,'0')}:00 – ${String(best.st+3).padStart(2,'0')}:00 · 勝率 ${pc(best.g.wr)} · 平均 ${fu(best.g.ap)} · N=${best.g.n}</div>`:''}${scat(c)}</div>
@@ -397,7 +400,7 @@ function aX(c){
  const act=xf.b||xf.c||xf.m,hit=c.filter(t=>mt(t,'')).slice(0,10);
  const ch=(k,l)=>`<button class="${xs===k?'on':''}" onclick="xs='${k}';render()">${l}</button>`,tb=(k)=>`<button class="${xd===k?'on':''}" onclick="xd='${k}';render()">${TT[k]}</button>`;
  return`<div class="card sec"><h3>時段 × 條件 × 情緒交叉分析</h3><small>同一筆交易可能同時歸入多個標籤,因此分類筆數不能直接相加。</small>${act?'<button class="lnk" onclick="xf={b:null,c:null,m:null};render()">清除篩選</button>':''}<div class="chips" style="margin:6px 0"><small style="align-self:center;color:var(--sub)">排序:</small>${ch('ar','平均 R')}${ch('wr','勝率')}${ch('n','交易筆數')}</div><div class="chips xtabs">${tb('b')}${tb('c')}${tb('m')}</div>
- <div class="xbox"><div class="xh"><span>${TT[xd]}</span><small>摘要門檻 ≥${TH2[xd]}</small></div>${rows.map(r=>`<div class="xr ${xf[xd]===r.k?'on':''}" data-k="${esc(r.k)}" onclick="xpick(this.dataset.k)"><div class="xt"><b>${esc(r.l)}</b><span>${r.n<TH2[xd]?'<span class="sm2">小樣本</span> ':''}<b class="${sg(r.ar)}">${r.ar==null?'—':fR(r.ar).replace('.00','')}</b></span></div><small>N=${r.n} · 勝率 ${r.wr==null?'—':(r.wr*100).toFixed(1)+'%'} · R 覆蓋 ${r.n?raw(r.nr/r.n*100):0}%</small></div>`).join('')||'<div class="xr"><small>尚無資料</small></div>'}</div>
+ <div class="xbox"><div class="xh"><span>${TT[xd]}</span><small>摘要門檻 ≥${TH2[xd]}</small></div>${rows.map(r=>`<div class="xr ${xf[xd]===r.k?'on':''}" data-k="${esc(r.k)}" onclick="xpick(this.dataset.k)"><div class="xt"><b>${esc(r.l)}</b><span>${r.n<TH2[xd]?'<span class="sm2">小樣本</span> ':''}<b class="${sg(r.ar)}">${r.ar==null?'—':fR(r.ar).replace('.00','')}</b></span></div><small>N=${r.n} · 勝率 ${r.wr==null?'—':(r.wr*100).toFixed(1)+'%'} · R 覆蓋 ${r.n?Math.trunc(r.nr/r.n*100):0}%</small></div>`).join('')||'<div class="xr"><small>尚無資料</small></div>'}</div>
  <div class="note2" style="margin-top:10px">${act?`已選:${[xf.b,xf.c,xf.m].filter(Boolean).map(esc).join(' + ')}(${c.filter(t=>mt(t,'')).length} 筆符合)`:'選取時段、條件或情緒後,這裡會列出完全符合交集的真實交易樣本;同筆交易的多選標籤並不互斥。'}</div>${act?hit.map(t=>kv(`${esc(t.symbol)} <small>${t.side==='Long'?'做多':'做空'} · ${t.entryDate.slice(5,16).replace('T',' ')}</small>`,`${fR(R(t))} <small>${fu(pnl(t))}</small>`,sg(pnl(t)))).join(''):''}</div>`}
 function aCmb(c){
  const bn=t=>BK[bki(t)][0],cov=f=>c.length?Math.round(c.filter(f).length/c.length*100):0;
@@ -410,9 +413,9 @@ function aRisk(c){
  sd.forEach(t=>{cr+=R(t)||0;const d=new Date(t.exitDate);if(cr>pk){gap=Math.max(gap,(d-pd)/864e5);pk=cr;pd=d}dd=Math.max(dd,pk-cr);const p=pnl(t);if(p>0){w++;l=0}else if(p<0){l++;w=0}else{w=0;l=0}mw=Math.max(mw,w);ml=Math.max(ml,l)});
  if(sd.length)gap=Math.max(gap,(new Date(sd[sd.length-1].exitDate)-pd)/864e5);
  const wr=c.filter(t=>R(t)!=null).sort((a,b)=>R(b)-R(a)),bs=wr[0],ws=wr[wr.length-1],nr=wr.length,ex=t=>t?kv(esc(t.symbol),`<span class="${sg(R(t))}">${fR(R(t))}</span> <small>${fu(pnl(t))}</small>`):'';
- return`<div class="card sec"><h3>回撤(已實現損益曲線)</h3><small>依平倉時序累計,非逐時淨值(mark-to-market)</small>${kv('最大回撤',fR(-dd),'neg')}${kv('目前回撤(距前高)',fR(-(pk-cr)),'neg')}${kv('最長未創新高',raw(gap)+' 天')}${kv('最大連勝 / 連虧',mw+' / '+ml)}</div>
+ return`<div class="card sec"><h3>回撤(已實現損益曲線)</h3><small>依平倉時序累計,非逐時淨值(mark-to-market)</small>${kv('最大回撤',fR(-dd),'neg')}${kv('目前回撤(距前高)',fR(-(pk-cr)),'neg')}${kv('最長未創新高',Math.trunc(gap)+' 天')}${kv('最大連勝 / 連虧',mw+' / '+ml)}</div>
  <div class="card sec"><h3>單筆極值</h3>${bs?kv('最佳:',''):''}${ex(bs)}${ws?kv('最差:',''):''}${ex(ws)}${bs?'':'<small class="hint">尚無 R 資料(需設定止損價)</small>'}</div>
- <details class="card sec" open><summary><b>洞察可信度</b><br><small>${c.length} / ${C().length} 筆已平倉 · R 覆蓋 ${c.length?raw(nr/c.length*100):0}%</small></summary><div class="note2" style="margin-top:8px">期間內樣本越多,排名與比較越可信;樣本門檻為 ${TH} 筆。</div></details>
+ <details class="card sec" open><summary><b>洞察可信度</b><br><small>${c.length} / ${C().length} 筆已平倉 · R 覆蓋 ${c.length?Math.trunc(nr/c.length*100):0}%</small></summary><div class="note2" style="margin-top:8px">期間內樣本越多,排名與比較越可信;樣本門檻為 ${TH} 筆。</div></details>
  <div class="card sec"><h3>交易能力輪廓</h3><small>${c.length>=TH?'資料已達基本門檻,可持續累積以提高可信度。':'目前資料不足以建立可信輪廓;未評估維度不會以 0 分繪製。'}</small></div>`}
 function ana(){
  const c=aList(),nr=c.filter(t=>R(t)!=null).length,tabs=[['ov','總覽'],['beh','行為'],['sym','商品與時段'],['cmb','時段與組合'],['risk','風險與可信度']],rl=ar==='x'?(as_||'…')+' ~ '+(ae_||'…'):RNG.find(x=>x[0]===ar)[1];
@@ -539,7 +542,7 @@ function set(){
 function saveSet(){S={...S,maker:+$('sm').value||0,taker:+$('st').value||0,lev:+$('sl').value||10,eo:$('se').value,xo:$('sx').value};save();toast('已儲存')}
 function theme(){const e=document.documentElement,d=getComputedStyle(e).getPropertyValue('--bg').trim()==='#10161c';e.dataset.theme=d?'light':'dark'}
 
-const BUILD=34;
+const BUILD=35;
 const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','TRXUSDT','LTCUSDT','DOTUSDT','SUIUSDT','HYPEUSDT','TONUSDT','OIL WTI'];
 const allSyms=()=>[...(S.syms||[]),...SYMS].filter((a,i,r)=>r.indexOf(a)===i);
 const normSym=v=>{const u=(v||'').trim().toUpperCase().replace(/\s+/g,' ');if(!u)return'';const L=allSyms();return L.includes(u)?u:(L.find(x=>x===u+'USDT')||u)};
@@ -590,18 +593,18 @@ function rawCp(){return Math.min(100,fs.legs.reduce((a,l)=>a+(+l.pct||0),0))}
 function negF(id){const e=$(id),v=e.value;if(v===''||v==null)return;e.value=v[0]==='-'?v.slice(1):'-'+v;e.dispatchEvent(new Event('input',{bubbles:true}))}
 function lgsr(){
  const t=read0(),cp=rawCp(),q=qty(t),L=fs.legs;
- let h=`<div class="xh"><span>平倉紀錄</span><small>已平 ${raw(cp)}% · 剩餘 ${raw(Math.max(0,100-cp))}%${q?' ('+(+(q*Math.max(0,100-cp)/100).toPrecision(5))+' 幣)':''}</small></div>`;
+ let h=`<div class="xh"><span>平倉紀錄</span><small>已平 ${cp.toFixed(cp%1?1:0)}% · 剩餘 ${Math.max(0,100-cp).toFixed(cp%1?1:0)}%${q?' ('+(+(q*Math.max(0,100-cp)/100).toPrecision(5))+' 幣)':''}</small></div>`;
  h+=L.map((l,i)=>`<div class="lg"><div class="lgr"><span class="lgn">${i+1}</span><input class="lgi" data-i="${i}" data-k="p" type="number" step="any" inputmode="decimal" placeholder="平倉價" value="${esc(l.p??'')}"><input class="lgi" data-i="${i}" data-k="pct" type="number" step="any" inputmode="decimal" placeholder="%" value="${esc(l.pct??'')}"><span class="pc">%</span><button type="button" class="x" onclick="lgDel(${i})">✕</button></div><div class="lgr"><input class="lgi" data-i="${i}" data-k="d" type="datetime-local" value="${esc(l.d||'')}"><select class="lgi" data-i="${i}" data-k="o"><option value="taker" ${l.o!=='maker'?'selected':''}>市價</option><option value="maker" ${l.o==='maker'?'selected':''}>限價</option></select></div></div>`).join('');
  const rem=Math.max(0,100-cp);
- h+=`<div class="lgq">${rem>0?[25,50,75].filter(v=>v<rem).concat([rem]).map(v=>`<button type="button" onclick="lgAdd(${+v.toFixed(4)})">${v===rem?'全部剩餘 '+(+rem.toFixed(2))+'%':'＋'+v+'%'}</button>`).join(''):'<small class="hint">已全部平倉</small>'}</div>`;
+ h+=`<div class="lgq">${rem>0?[25,50,75].filter(v=>v<rem).concat([rem]).map(v=>`<button type="button" onclick="lgAdd(${v})">${v===rem?'全部剩餘 '+(+rem.toFixed(2))+'%':'＋'+v+'%'}</button>`).join(''):'<small class="hint">已全部平倉</small>'}</div>`;
  $('lgs').innerHTML=h}
-function lgHead(){const t=read0(),cp=rawCp(),q=qty(t),h=document.querySelector('#lgs .xh small');if(h)h.textContent='已平 '+raw(cp)+'% · 剩餘 '+raw(Math.max(0,100-cp))+'%'+(q?' ('+(+(q*Math.max(0,100-cp)/100).toPrecision(5))+' 幣)':'')}
+function lgHead(){const t=read0(),cp=rawCp(),q=qty(t),h=document.querySelector('#lgs .xh small');if(h)h.textContent='已平 '+cp.toFixed(cp%1?1:0)+'% · 剩餘 '+Math.max(0,100-cp).toFixed(cp%1?1:0)+'%'+(q?' ('+(+(q*Math.max(0,100-cp)/100).toPrecision(5))+' 幣)':'')}
 function lgAdd(pct){const last=fs.legs[fs.legs.length-1];fs.legs.push({p:'',pct,d:nowStr(),o:last?last.o:'taker'});lgsr();prev()}
 function lgDel(i){fs.legs.splice(i,1);lgsr();prev()}
 function estFund(){const t=read0(),a=t.entryDate,lg=lgClean(),b=lg.length?lg.map(l=>l.d).sort().pop():nowStr(),H=+S.fundH||4,r=(+S.fundR||0.01)/100,nt=(+t.positionSize||0)||qty(t)*(+t.entryPrice||0);
  if(!a||!nt){toast('請先填進場時間與部位');return}
  const off=8*36e5,A=new Date(a).getTime()+0,B=new Date(b).getTime();let n=0;if(B>A){n=Math.floor((B+off)/(H*36e5))-Math.floor((A+off)/(H*36e5))}
- const v=+(nt*r*n*(t.side==='Short'?-1:1)).toFixed(4);$('f_ff').value=v;$('ffh').textContent='估算:跨過 '+n+' 次結算 × 名義 '+nt.toFixed(2)+' × '+(r*100).toFixed(4)+'% (每 '+H+' 小時,費率可在設定修改;實際以交易所帳單為準)';prev()}
+ const v=+raw(nt*r*n*(t.side==='Short'?-1:1));$('f_ff').value=v;$('ffh').textContent='估算:跨過 '+n+' 次結算 × 名義 '+nt.toFixed(2)+' × '+(r*100).toFixed(4)+'% (每 '+H+' 小時,費率可在設定修改;實際以交易所帳單為準)';prev()}
 function tpsr(){$('tps').innerHTML=fs.tps.map((x,i)=>`<div class="tpr"><span>TP${i+1}</span><input class="tpi" data-i="${i}" type="number" step="any" value="${esc(x)}" inputmode="decimal">${i?`<button type="button" class="x" onclick="fs.tps.splice(${i},1);tpsr();prev()">✕</button>`:''}</div>`).join('')+(fs.tps.length<5?`<button type="button" class="lnk" onclick="fs.tps.push('');tpsr()">＋ 新增目標(至 TP5)</button>`:'')}
 function rc(){
  const c=code(),q=($('f_cs')?.value||'').toLowerCase(),list=allC().filter(a=>(!c||a[1]===c||a[1]==='N')&&a[0].toLowerCase().includes(q)).sort((x,y)=>(/^\d+M進場$/.test(y[0])?1:0)-(/^\d+M進場$/.test(x[0])?1:0));
@@ -611,17 +614,17 @@ function rc(){
  $('mcnt').textContent='已選 '+fs.moods.length+'/3'}
 function addC(){const n=($('f_nc').value||'').trim();if(!n)return;if(!allC().some(a=>a[0]===n))S.cc=[...(S.cc||[]),[n,code()||'N']];if(!fs.conds.includes(n))fs.conds.push(n);fs.addC=0;save();rc();prev()}
 function addM(){const n=($('f_nm').value||'').trim();if(!n)return;if(!moodAll().some(x=>x[0]===n))S.cm=[...(S.cm||[]),[n,PAL[7]]];if(!fs.moods.includes(n)&&fs.moods.length<3)fs.moods.push(n);fs.addM=0;save();rc();prev()}
-function lgClean(){return fs.legs.filter(l=>+l.p>0&&+l.pct>0).map(l=>({p:+l.p,pct:+(+l.pct).toFixed(4),d:l.d||nowStr(),o:l.o==='maker'?'maker':'taker'}))}
-function read(){const t=read0();if(t.legs.length&&cpct(t)>=99.999){const w=t.legs.reduce((a,l)=>a+l.pct,0);t.exitPrice=+(t.legs.reduce((a,l)=>a+l.p*l.pct,0)/w).toPrecision(10);t.exitDate=t.legs.map(l=>l.d).sort().pop();t.xo=t.legs[t.legs.length-1].o}return t}
+function lgClean(){return fs.legs.filter(l=>+l.p>0&&+l.pct>0).map(l=>({p:+l.p,pct:+l.pct,d:l.d||nowStr(),o:l.o==='maker'?'maker':'taker'}))}
+function read(){const t=read0();if(t.legs.length&&cpct(t)>=99.999){const w=t.legs.reduce((a,l)=>a+l.pct,0);t.exitPrice=t.legs.reduce((a,l)=>a+l.p*l.pct,0)/w;t.exitDate=t.legs.map(l=>l.d).sort().pop();t.xo=t.legs[t.legs.length-1].o}return t}
 function read0(){
  const g=k=>$('f_'+k)?.value??'',lev=+g('lev')||1,nt=+g('nt')||0,qt=+g('qt')||0,sx=fs.src==='auto'?'notional':fs.src,tps=fs.tps.filter(x=>x!==''&&x!=null);
- return{id:eid||'t'+Date.now(),symbol:normSym(g('sym')),side:fs.dir,entryPrice:g('ep'),stopLoss:g('sl'),leverage:lev,sizeMode:sx==='qty'?'quantity':'notional',positionSize:nt?+nt.toFixed(6):'',quantity:sx==='qty'&&qt?qt:'',src:sx,pv:sx==='risk'?g('rk'):sx==='margin'?g('mg'):sx==='qty'?g('qt'):g('nt'),tps,takeProfit:tps[0]||'',tpLevel:tps.length?'TP1':'',feeMode:fs.costMode,fees:g('fixed'),feeRate:g('rate'),fundingFee:+g('ff')||0,legs:fs.closed?lgClean():[],actualPnl:fs.closed?g('ap'):'',conds:fs.conds,strategy:fs.conds[0]||'',moods:fs.moods,discipline:fs.moods.join('、'),closed:fs.closed,entryDate:g('ed')||nowStr(),exitPrice:'',exitDate:'',tf:((fs.conds.find(c=>/^\d+M進場$/.test(c))||'').toLowerCase())||fs.tf0||'',marketState:g('ms'),setup:g('su'),notes:g('no'),tv:g('tv').trim()}}
+ return{id:eid||'t'+Date.now(),symbol:normSym(g('sym')),side:fs.dir,entryPrice:g('ep'),stopLoss:g('sl'),leverage:lev,sizeMode:sx==='qty'?'quantity':'notional',positionSize:nt?nt:'',quantity:sx==='qty'&&qt?qt:'',src:sx,pv:sx==='risk'?g('rk'):sx==='margin'?g('mg'):sx==='qty'?g('qt'):g('nt'),tps,takeProfit:tps[0]||'',tpLevel:tps.length?'TP1':'',feeMode:fs.costMode,fees:g('fixed'),feeRate:g('rate'),fundingFee:+g('ff')||0,legs:fs.closed?lgClean():[],actualPnl:fs.closed?g('ap'):'',conds:fs.conds,strategy:fs.conds[0]||'',moods:fs.moods,discipline:fs.moods.join('、'),closed:fs.closed,entryDate:g('ed')||nowStr(),exitPrice:'',exitDate:'',tf:((fs.conds.find(c=>/^\d+M進場$/.test(c))||'').toLowerCase())||fs.tf0||'',marketState:g('ms'),setup:g('su'),notes:g('no'),tv:g('tv').trim()}}
 function tvImg(u){u=(u||'').trim();if(!/^https:\/\//i.test(u))return'';const m=u.match(/tradingview\.com\/x\/([A-Za-z0-9]+)/i);if(m)return'https://s3.tradingview.com/snapshots/'+m[1][0].toLowerCase()+'/'+m[1]+'.png';return/\.(png|jpe?g|webp)(\?.*)?$/i.test(u)?u:''}
 function calcPos(){
  const ep=+$('f_ep').value,sl=+$('f_sl').value,lev=+$('f_lev').value||1,src=fs.src,ids={risk:'f_rk',margin:'f_mg',notional:'f_nt',qty:'f_qt'},slOk=!(sl>0)||!fs.dir||(fs.dir==='Long'?sl<ep:sl>ep),dist=ep>0&&sl>0&&ep!==sl&&slOk?Math.abs(ep-sl)/ep:null;
  let nt=null;
  if(ids[src]){const v=+$(ids[src]).value;if(v>0){if(src==='risk')nt=dist?v/dist:null;else if(src==='margin')nt=v*lev;else if(src==='notional')nt=v;else nt=ep>0?v*ep:null}}
- const out={f_rk:nt==null||!dist?'':+(nt*dist).toFixed(2),f_mg:nt==null?'':+(nt/lev).toFixed(2),f_nt:nt==null?'':+nt.toFixed(2),f_qt:nt==null||!(ep>0)?'':+(nt/ep).toPrecision(6)};
+ const out={f_rk:nt==null||!dist?'':raw(nt*dist),f_mg:nt==null?'':raw(nt/lev),f_nt:nt==null?'':raw(nt),f_qt:nt==null||!(ep>0)?'':raw(nt/ep)};
  Object.keys(out).forEach(k=>{if(k!==ids[src])$(k).value=out[k]})}
 function prev(){
  calcPos();const t=read(),q=qty(t),nt=+t.positionSize||0,rk=risk(t),p=pnl(t),ep=+t.entryPrice,row=(a,b,c='')=>`<div class="kv"><span>${a}</span><span class="${c}">${b}</span></div>`;
